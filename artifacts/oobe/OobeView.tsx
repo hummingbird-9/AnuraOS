@@ -181,7 +181,15 @@ class OobeView {
 					</div>
 					<br></br>
 					<label class="matter-checkbox">
-						<input type="checkbox" bind:checked={use(this.state.v86Enabled)} />
+						<input
+							type="checkbox"
+							bind:checked={use(this.state.v86Enabled)}
+							disabled={
+								anura.config.x86?.[
+									anura.settings.get("x86-image") || "alpine"
+								]?.available !== true
+							}
+						/>
 						<span>Linux Emulation</span>
 					</label>
 					<div class="sub">
@@ -286,14 +294,18 @@ class OobeView {
 				const selectedX86Config = anura.config.x86?.[selectedX86];
 				if (
 					!anura.settings.get("x86-disabled") &&
-					selectedX86Config?.available !== false
+					selectedX86Config?.available === true
 				) {
 					await anura.settings.set("x86-image", selectedX86);
 					await installx86();
 				} else {
-					const subtitle = document.getElementById("subtitle");
-					if (subtitle && selectedX86Config?.available === false) {
-						subtitle.textContent = "The x86 virtual machine image is not included in this static build. The desktop can still be used normally.";
+					if (selectedX86Config?.available !== true) {
+						// Fail closed: older cached configs may not contain the availability flag.
+						await anura.settings.set("x86-disabled", true);
+						const subtitle = document.getElementById("subtitle");
+						if (subtitle) {
+							subtitle.textContent = "The x86 virtual machine image is not included in this static build. The desktop can still be used normally.";
+						}
 					}
 					console.info("Skipping unavailable optional x86 image bundle.");
 				}
@@ -344,6 +356,10 @@ async function installx86(tracker = document.getElementById("tracker")) {
 	const x86image = anura.settings.get("x86-image") || "alpine";
 	const imageConfig = anura.config.x86?.[x86image];
 	if (!imageConfig) throw new Error(`Unknown x86 image: ${x86image}`);
+	if (imageConfig.available !== true) {
+		console.info(`Skipping x86 image "${x86image}": its bundle is not available in this build.`);
+		return;
+	}
 
 	// Resolve root-relative asset paths beneath this GitHub Pages subdirectory.
 	const resolveAsset = (asset: string) =>
