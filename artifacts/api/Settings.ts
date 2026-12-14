@@ -66,7 +66,17 @@ class Settings {
 		try {
 			const raw = await fs.promises.readFile("/anura_settings.json");
 			// This Uint8Array is actuallly a buffer, so JSON.parse can handle it
-			Object.assign(initial, JSON.parse(raw as any));
+			const saved = JSON.parse(raw as any);
+			// Migrate the old automatically generated same-origin Wisp URL to the
+			// configured relay. Keep user-specified Wisp endpoints unchanged.
+			const automaticWispURL = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/`;
+			if (
+				defaultsettings["wisp-url"] &&
+				saved["wisp-url"] === automaticWispURL
+			) {
+				saved["wisp-url"] = defaultsettings["wisp-url"];
+			}
+			Object.assign(initial, saved);
 		} catch (e) {
 			fs.writeFile("/anura_settings.json", JSON.stringify(initial));
 		}

@@ -27,7 +27,8 @@
     ],
     "clampWindows": true,
     "launcher-keybind": true,
-    "relay-url": "wss://relay.widgetry.org/"
+    "relay-url": "wss://relay.widgetry.org/",
+    "wisp-url": "wss://anura.pro/"
   },
   "x86": {
     "alpine": {
