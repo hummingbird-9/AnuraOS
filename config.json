@@ -56,7 +56,8 @@
         "x86images/alpine-rootfs/as",
         "x86images/alpine-rootfs/at",
         "x86images/alpine-rootfs/au"
-      ]
+      ],
+      "available": false
     }
   }
 }
