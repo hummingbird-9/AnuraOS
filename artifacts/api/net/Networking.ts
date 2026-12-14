@@ -1,8 +1,8 @@
 class Networking {
 	bus: WispBus;
 	libcurl: any;
-	libcurl_src = "/libs/libcurl/libcurl.mjs";
-	libcurl_wasm = "/libs/libcurl/libcurl.wasm";
+	libcurl_src = "/AnuraOS/libs/libcurl/libcurl.mjs";
+	libcurl_wasm = "/AnuraOS/libs/libcurl/libcurl.wasm";
 	external = {
 		fetch: window.fetch, // Default until another thing is registered ig
 	};

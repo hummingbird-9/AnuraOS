@@ -97,7 +97,7 @@ window.addEventListener("load", async () => {
 
 	(window as any).swShared = swShared;
 
-	const comlinksrc = "/libs/comlink/comlink.min.mjs";
+	const comlinksrc = "/AnuraOS/libs/comlink/comlink.min.mjs";
 	const comlink = await import(comlinksrc);
 
 	let conf, milestone, commit;
@@ -107,9 +107,9 @@ window.addEventListener("load", async () => {
 		bootStrapFs = (await LocalFS.newRootOPFS()) as any;
 	}
 	try {
-		conf = await (await fetch("/config.json")).json();
-		milestone = await (await fetch("/MILESTONE")).text();
-		commit = await (await fetch("/COMMIT")).text();
+		conf = await (await fetch("/AnuraOS/config.json")).json();
+		milestone = await (await fetch("/AnuraOS/MILESTONE")).text();
+		commit = await (await fetch("/AnuraOS/COMMIT")).text();
 
 		console.debug("writing config??");
 		await bootStrapFs.promises.writeFile(
@@ -149,7 +149,11 @@ window.addEventListener("load", async () => {
 
 	swShared.anura = anura;
 	swShared.sh = new anura.fs.Shell();
+	let comlinkController: ServiceWorker | null = null;
 	async function initComlink() {
+		const controller = navigator.serviceWorker.controller;
+		if (!controller || controller === comlinkController) return;
+		comlinkController = controller;
 		const { port1, port2 } = new MessageChannel();
 
 		const msg = {
@@ -159,16 +163,23 @@ window.addEventListener("load", async () => {
 
 		comlink.expose(swShared, port1);
 
-		navigator.serviceWorker.controller!.postMessage(msg, [port2]);
+		controller.postMessage(msg, [port2]);
 		if (swShared.anura)
-			navigator.serviceWorker.controller!.postMessage({
+			controller.postMessage({
 				anura_target: "anura.nohost.set",
 			});
 	}
 
 	navigator.serviceWorker.addEventListener("controllerchange", initComlink);
 
-	await navigator.serviceWorker.register("/anura-sw.js");
+	await navigator.serviceWorker.register("/AnuraOS/anura-sw.js");
+	if (!navigator.serviceWorker.controller) {
+		await new Promise<void>((resolve) => {
+			navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
+				once: true,
+			});
+		});
+	}
 	initComlink();
 
 	navigator.serviceWorker.addEventListener("message", (event) => {
@@ -340,7 +351,7 @@ window.addEventListener("load", async () => {
 		}
 	});
 
-	if ((await fetch("/fs/")).status !== 404) {
+	if ((await fetch("/AnuraOS/fs/")).status !== 404) {
 		try {
 			const files = await anura.fs.promises.readdir(directories["init"]);
 			if (files) {
@@ -685,7 +696,7 @@ async function bootx86() {
 async function bootUserCustomizations() {
 	const directories = anura.settings.get("directories");
 	console.debug("directories", directories);
-	if ((await fetch("/fs/")).status === 404) {
+	if ((await fetch("/AnuraOS/fs/")).status === 404) {
 		// Safe mode
 		// Register recovery helper app
 		const recovery = new RecoveryApp();
