@@ -347,7 +347,7 @@ async function installx86(tracker = document.getElementById("tracker")) {
 
 	// Resolve root-relative asset paths beneath this GitHub Pages subdirectory.
 	const resolveAsset = (asset: string) =>
-		new URL(asset.replace(/^\\/+/, ""), new URL("./", location.href)).href;
+		new URL(asset.replace(/^[/]+/, ""), new URL("./", location.href)).href;
 	const fetchAsset = async (asset: string) => {
 		const url = resolveAsset(asset);
 		const response = await fetch(url);
