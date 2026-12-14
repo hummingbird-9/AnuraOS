@@ -282,9 +282,20 @@ class OobeView {
 				});
 				this.state.color = "var(--material-bg)";
 				this.state.text = "whitesmoke";
-				if (!anura.settings.get("x86-disabled")) {
-					await anura.settings.set("x86-image", "alpine");
+				const selectedX86 = anura.settings.get("x86-image") || "alpine";
+				const selectedX86Config = anura.config.x86?.[selectedX86];
+				if (
+					!anura.settings.get("x86-disabled") &&
+					selectedX86Config?.available !== false
+				) {
+					await anura.settings.set("x86-image", selectedX86);
 					await installx86();
+				} else {
+					const subtitle = document.getElementById("subtitle");
+					if (subtitle && selectedX86Config?.available === false) {
+						subtitle.textContent = "The x86 virtual machine image is not included in this static build. The desktop can still be used normally.";
+					}
+					console.info("Skipping unavailable optional x86 image bundle.");
 				}
 				if (anura.settings.get("use-sw-cache")) await preloadFiles();
 				console.debug("Cached important files");
@@ -330,106 +341,61 @@ class OobeView {
 }
 
 async function installx86(tracker = document.getElementById("tracker")) {
-	console.debug("installing x86");
-	await anura.fs.mkdir("/boot");
-	const x86image = anura.settings.get("x86-image");
-	tracker!.innerText = "Downloading x86 kernel";
-	const bzimage = await fetch(anura.config.x86[x86image].bzimage);
-	anura.fs.writeFile(
-		"/boot/bzimage",
-		Filer.Buffer(await bzimage.arrayBuffer()),
-	);
-	tracker!.innerText = "Downloading x86 initrd";
-	const initrd = await fetch(anura.config.x86[x86image].initrd);
-	anura.fs.writeFile(
-		"/boot/initrd.img",
-		Filer.Buffer(await initrd.arrayBuffer()),
-	);
+	const x86image = anura.settings.get("x86-image") || "alpine";
+	const imageConfig = anura.config.x86?.[x86image];
+	if (!imageConfig) throw new Error(`Unknown x86 image: ${x86image}`);
 
-	if (typeof anura.config.x86[x86image].rootfs === "string") {
-		const rootfs = await fetch(anura.config.x86[x86image].rootfs);
-		const blob = await rootfs.blob();
-		//@ts-ignore
-		await anura.x86hdd.loadfile(blob);
-	} else if (anura.config.x86[x86image].rootfs) {
-		// TODO: add batching, this will bottleneck and OOM if the rootfs is too large
-
-		console.debug("fetching");
-		// const files = await Promise.all(
-		//     anura.config.x86[x86image].rootfs.map((part: string) => fetch(part)),
-		// );
-
-		const files: Blob[] = [];
-		let limit = 4;
-		let i = 0;
-		let done = false;
-		let doneSoFar = 0;
-		const doWhenAvail = function () {
-			if (limit === 0) return;
-			limit--;
-			const assigned = i;
-			i++;
-
-			fetch(anura.config.x86[x86image].rootfs[assigned])
-				.then(async (response) => {
-					if (response.status !== 200) {
-						console.error("Status code bad on chunk " + assigned);
-						console.error(anura.config.x86[x86image].rootfs[assigned]);
-						console.error("Finished " + doneSoFar + " chunks before error");
-						anura.notifications.add({
-							title: "bad chunk on x86 download",
-							description: `Chunk ${assigned} gave status code ${response.status}\nClick me to reload`,
-							timeout: 50000,
-							callback: () => {
-								location.reload();
-							},
-						});
-						return;
-					}
-					files[assigned] = await response.blob();
-					limit++;
-					doneSoFar++;
-					tracker!.innerHTML = `Downloading x86 rootfs. Chunk ${doneSoFar}/${anura.config.x86[x86image].rootfs.length} done`;
-					if (i < anura.config.x86[x86image].rootfs.length) {
-						doWhenAvail();
-					}
-					if (doneSoFar === anura.config.x86[x86image].rootfs.length) {
-						done = true;
-					}
-					console.debug(
-						anura.config.x86[x86image].rootfs.length -
-							doneSoFar +
-							" chunks to go",
-					);
-				})
-
-				.catch((e) => {
-					console.error("Error on chunk " + assigned);
-					anura.notifications.add({
-						title: "bad chunk on x86 download",
-						description: `Chunk ${assigned} had a download error ${e}\nClick me to reload`,
-						timeout: 50000,
-						callback: () => {
-							location.reload();
-						},
-					});
-				}); // Peak error handling right there
-		};
-		doWhenAvail();
-		doWhenAvail();
-		doWhenAvail();
-		doWhenAvail();
-		while (!done) {
-			await sleep(200);
+	// Resolve root-relative asset paths beneath this GitHub Pages subdirectory.
+	const resolveAsset = (asset: string) =>
+		new URL(asset.replace(/^\\/+/, ""), new URL("./", location.href)).href;
+	const fetchAsset = async (asset: string) => {
+		const url = resolveAsset(asset);
+		const response = await fetch(url);
+		if (!response.ok) {
+			throw new Error(`x86 asset request failed (${response.status}): ${url}`);
 		}
+		return response;
+	};
 
-		console.debug("constructing blobs...");
-		tracker!.innerText = "Concatenating and installing x86 rootfs";
+	console.debug("installing x86 image", x86image);
+	try {
+		await anura.fs.promises.mkdir("/boot");
+	} catch (error: any) {
+		if (error?.code !== "EEXIST" && error?.name !== "EEXIST") throw error;
+	}
+
+	tracker!.innerText = "Downloading x86 kernel";
+	const bzimage = await fetchAsset(imageConfig.bzimage);
+	await anura.fs.promises.writeFile(
+		"/boot/bzimage",
+		new Uint8Array(await bzimage.arrayBuffer()),
+	);
+
+	tracker!.innerText = "Downloading x86 initrd";
+	const initrd = await fetchAsset(imageConfig.initrd);
+	await anura.fs.promises.writeFile(
+		"/boot/initrd.img",
+		new Uint8Array(await initrd.arrayBuffer()),
+	);
+
+	const rootfs = imageConfig.rootfs;
+	if (typeof rootfs === "string") {
+		const response = await fetchAsset(rootfs);
+		//@ts-ignore
+		await anura.x86hdd.loadfile(await response.blob());
+	} else if (Array.isArray(rootfs) && rootfs.length > 0) {
+		const files: Blob[] = [];
+		for (let offset = 0; offset < rootfs.length; offset += 2) {
+			const batch = rootfs.slice(offset, offset + 2);
+			const responses = await Promise.all(batch.map((part: string) => fetchAsset(part)));
+			for (const response of responses) files.push(await response.blob());
+			tracker!.innerText = `Downloading x86 rootfs. Chunk ${files.length}/${rootfs.length} done`;
+		}
+		tracker!.innerText = "Installing x86 rootfs";
 		//@ts-ignore
 		await anura.x86hdd.loadfile(new Blob(files));
 	}
-
-	console.debug("done");
+	console.debug("done installing x86");
 }
 
 async function preloadFiles(tracker = document.getElementById("tracker")) {
