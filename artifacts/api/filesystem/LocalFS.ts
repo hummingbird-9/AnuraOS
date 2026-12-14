@@ -170,14 +170,19 @@ class LocalFS extends AFSProvider<LocalFSStats> {
 	}
 	static async newOPFS(anuraPath: string) {
 		const dirHandle = await navigator.storage.getDirectory();
-
-		try {
-			await anura.fs.promises.mkdir(anuraPath);
-		} catch (e) {
-			// Ignore, the directory already exists so we don't need to create it
-		}
 		const fs = new LocalFS(dirHandle, anuraPath);
-		anura?.fs.installProvider(fs);
+		const anuraReady = typeof anura !== "undefined" && !!anura?.fs;
+
+		// The root OPFS provider is returned before the global Anura instance exists.
+		// Only secondary mounts can be installed after Anura has been initialized.
+		if (anuraReady && anuraPath !== "/") {
+			try {
+				await anura.fs.promises.mkdir(anuraPath);
+			} catch (e) {
+				// Ignore, the mount point already exists.
+			}
+			anura.fs.installProvider(fs);
+		}
 		const textde = new TextDecoder();
 		try {
 			fs.stats = new Map(
