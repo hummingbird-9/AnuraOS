@@ -5,7 +5,7 @@ workbox.routing.registerRoute(
 	async (event) => {
 		if (new URL(event.url).origin !== self.location.origin) return false;
 		const scopePath = new URL(self.registration.scope).pathname;
-		const requestPath = event.url.pathname.startsWith(scopePath)
+		let requestPath = event.url.pathname.startsWith(scopePath)
 			? `/${event.url.pathname.slice(scopePath.length)}`
 			: event.url.pathname;
 		await bootStrapFSReady;
@@ -33,7 +33,10 @@ workbox.routing.registerRoute(
 				},
 			});
 		}
-		if (requestPath === "/") event.url.pathname = "/index.html";
+		if (requestPath === "/") {
+			requestPath = "/index.html";
+			event.url.pathname = new URL("index.html", self.registration.scope).pathname;
+		}
 		if (event.url.password)
 			return new Response(
 				"<script>window.location.href = window.location.href</script>",
