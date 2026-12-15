@@ -575,8 +575,7 @@ class WallpaperAndStyle extends App {
 									<div
 										on:click={() => {
 											this.selectCustomWallpaper();
-												});
-										}}
+						}}
 										id="custom-wallpaper-btn"
 									>
 										<span
