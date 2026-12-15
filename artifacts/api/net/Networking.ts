@@ -1,6 +1,7 @@
 class Networking {
 	bus: WispBus;
 	libcurl: any;
+	libcurlReady!: Promise<void>;
 	libcurl_src = "/AnuraOS/libs/libcurl/libcurl.mjs";
 	libcurl_wasm = "/AnuraOS/libs/libcurl/libcurl.wasm";
 	external = {
@@ -11,25 +12,36 @@ class Networking {
 	TLSSocket: any;
 
 	constructor(wisp_server: string) {
-		this.bus = new WispBus(new WebSocket(wisp_server));
-
-		//@ts-ignore
-		import(this.libcurl_src).then(async (m) => {
-			this.libcurl = m.libcurl;
-			this.libcurl.load_wasm(this.libcurl_wasm);
-			this.libcurl.transport = this.bus.getFakeWSProxySocket();
+		const upstream = new WebSocket(wisp_server);
+		upstream.addEventListener("error", () => {
+			console.error("Wisp WebSocket connection failed:", wisp_server);
 		});
-		document.addEventListener("libcurl_load", () => {
-			this.libcurl.set_websocket(wisp_server);
-			this.external.fetch = this.libcurl.fetch;
+		this.bus = new WispBus(upstream);
 
-			Object.assign(this, {
-				WebSocket: this.libcurl.WebSocket,
-				Socket: this.libcurl.WispConnection,
-				TLSSocket: this.libcurl.TLSSocket,
+		// Initialize libcurl before exposing network fetches to the browser.
+		// Previously fetch() could silently fall back to native cross-origin
+		// fetch while WASM was still loading, making pages appear offline.
+		this.libcurlReady = import(this.libcurl_src)
+			.then(async (m) => {
+				this.libcurl = m.libcurl;
+				this.libcurl.transport = this.bus.getFakeWSProxySocket();
+				await this.libcurl.load_wasm(this.libcurl_wasm);
+				this.libcurl.set_websocket(wisp_server);
+				this.external.fetch = this.libcurl.fetch;
+
+				Object.assign(this, {
+					WebSocket: this.libcurl.WebSocket,
+					Socket: this.libcurl.WispConnection,
+					TLSSocket: this.libcurl.TLSSocket,
+				});
+				console.debug("libcurl.js ready!");
+			})
+			.catch((error) => {
+				console.error("Unable to initialize libcurl networking:", error);
+				throw error;
 			});
-			console.debug("libcurl.js ready!");
-		});
+		// Mark the rejection as handled even if no page has attempted a fetch yet.
+		void this.libcurlReady.catch(() => {});
 	}
 	loopback = {
 		addressMap: new Map(),
@@ -61,6 +73,7 @@ class Networking {
 				return this.loopback.call(port, request!);
 			}
 		}
+		await this.libcurlReady;
 		return this.external.fetch(input, init);
 	};
 }
