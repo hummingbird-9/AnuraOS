@@ -43,13 +43,13 @@ jobs:
           sudo apt-get install -y build-essential clang gcc-multilib libssl-dev pkg-config e2fsprogs jq
 
       - name: Build Alpine kernel, initramfs, and root filesystem
-        working-directory: upstream
+        working-directory: upstream/x86_image_wizard/alpine
         run: |
-          sudo bash x86_image_wizard/alpine/build-alpine-bin.sh
-          test -s build/x86images/alpine-boot/vmlinuz-virt
-          test -s build/x86images/alpine-boot/initramfs-virt
-          test -s build/x86images/alpine-rootfs/aa
-          test -s build/x86images/alpine-rootfs/au
+          sudo bash build-alpine-bin.sh
+          test -s ../../build/x86images/alpine-boot/vmlinuz-virt
+          test -s ../../build/x86images/alpine-boot/initramfs-virt
+          test -s ../../build/x86images/alpine-rootfs/aa
+          test -s ../../build/x86images/alpine-rootfs/au
 
       - name: Prepare versioned release assets
         working-directory: upstream
