@@ -1,3 +1,21 @@
+function anuraDeploymentBase(): URL {
+	return new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+}
+function resolveAnuraURL(path: string): URL {
+	const value = String(path);
+	if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(value) || /^(?:data|blob):/i.test(value)) return new URL(value);
+	const root = anuraDeploymentBase();
+	if (value.startsWith(root.pathname)) return new URL(value, location.origin);
+	if (value.startsWith("/")) return new URL(value.replace(/^\/+/, ""), root);
+	return new URL(value, root);
+}
+function resolveAnuraDirectory(path: string): URL {
+	const url = resolveAnuraURL(path);
+	url.pathname = url.pathname.replace(/\/+$/, "") + "/";
+	url.search = ""; url.hash = "";
+	return url;
+}
+
 class Anura {
 	version = {
 		semantic: {
@@ -126,7 +144,7 @@ class Anura {
 		source: string,
 	): Promise<ExternalApp | ShortcutApp> {
 		try {
-			const shortcut = await fetch(source);
+			const shortcut = await fetch(resolveAnuraURL(source));
 			if (shortcut.status === 200) {
 				const shortcutData = await shortcut.json();
 				if (shortcutData instanceof Array) {
@@ -134,7 +152,7 @@ class Anura {
 				}
 
 				const app = new ShortcutApp(
-					new URL(source, location.href).href,
+					resolveAnuraURL(source).href,
 					shortcutData,
 				);
 
@@ -146,10 +164,11 @@ class Anura {
 			// Ignore errors, its not a shortcut
 		}
 
-		const resp = await fetch(`${source}/manifest.json`);
+		const sourceDirectory = resolveAnuraDirectory(source);
+		const resp = await fetch(new URL("manifest.json", sourceDirectory));
 		const manifest = (await resp.json()) as AppManifest;
 		if (manifest.type === "auto" || manifest.type === "manual") {
-			const app = new ExternalApp(manifest, source);
+			const app = new ExternalApp(manifest, sourceDirectory.href);
 			await anura.registerApp(app); // This will let us capture error messages
 			return app;
 		}
@@ -180,7 +199,7 @@ class Anura {
 			});
 			throw error;
 		}
-		const app = handlerModule.createApp(manifest, source);
+		const app = handlerModule.createApp(manifest, sourceDirectory.href);
 		await anura.registerApp(app); // This will let us capture error messages
 		return app;
 	}
@@ -197,9 +216,10 @@ class Anura {
 		return lib;
 	}
 	async registerExternalLib(source: string): Promise<ExternalLib> {
-		const resp = await fetch(`${source}/manifest.json`);
+		const sourceDirectory = resolveAnuraDirectory(source);
+		const resp = await fetch(new URL("manifest.json", sourceDirectory));
 		const manifest = await resp.json();
-		const lib = new ExternalLib(manifest, source);
+		const lib = new ExternalLib(manifest, sourceDirectory.href);
 		await anura.registerLib(lib); // This will let us capture error messages
 		return lib;
 	}
