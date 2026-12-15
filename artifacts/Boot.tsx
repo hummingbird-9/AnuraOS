@@ -205,8 +205,14 @@ window.addEventListener("load", async () => {
 		void initComlink();
 	});
 
-	swRegistration = await navigator.serviceWorker.register("/AnuraOS/anura-sw.js");
+	const appBase = new URL("./", document.baseURI);
+	const appScope = appBase.pathname.endsWith("/") ? appBase.pathname : appBase.pathname + "/";
+	swRegistration = await navigator.serviceWorker.register(
+		new URL("anura-sw.js", appBase).href,
+		{ scope: appScope, updateViaCache: "none" },
+	);
 	setBootStage("service worker registration resolved");
+	const controlReloadKey = "anura-sw-controlled:" + appScope;
 	if (!navigator.serviceWorker.controller) {
 		await new Promise<void>((resolve) => {
 			const watchedWorker =
@@ -220,30 +226,49 @@ window.addEventListener("load", async () => {
 				if (settled) return;
 				settled = true;
 				if (timeout !== undefined) window.clearTimeout(timeout);
-				navigator.serviceWorker.removeEventListener("controllerchange", finish);
+				navigator.serviceWorker.removeEventListener("controllerchange", checkController);
 				watchedWorker?.removeEventListener("statechange", checkWorkerState);
 				resolve();
+			};
+			const checkController = () => {
+				if (navigator.serviceWorker.controller) finish();
 			};
 			const checkWorkerState = () => {
 				if (!watchedWorker) return;
 				console.info("[Anura Boot] Service worker lifecycle state:", watchedWorker.state);
-				if (watchedWorker.state === "activated" || watchedWorker.state === "redundant") {
-					finish();
+				if (watchedWorker.state === "activated" && !navigator.serviceWorker.controller) {
+					console.info("[Anura Boot] Worker is active; waiting for it to claim this page");
 				}
 			};
-			timeout = window.setTimeout(finish, 5000);
-			navigator.serviceWorker.addEventListener("controllerchange", finish);
+			timeout = window.setTimeout(finish, 8000);
+			navigator.serviceWorker.addEventListener("controllerchange", checkController);
 			watchedWorker?.addEventListener("statechange", checkWorkerState);
+			checkController();
 			checkWorkerState();
 		});
 	}
 	if (navigator.serviceWorker.controller) {
+		try { sessionStorage.removeItem(controlReloadKey); } catch {}
 		initComlink(navigator.serviceWorker.controller);
 	} else if (swRegistration?.active?.state === "activated") {
 		console.warn(
 			"[Anura Boot] Active service worker has not claimed this page; initializing Comlink through the active worker",
 		);
 		initComlink(swRegistration.active);
+		let reloadRequired = false;
+		try {
+			reloadRequired = sessionStorage.getItem(controlReloadKey) !== "1";
+			if (reloadRequired) sessionStorage.setItem(controlReloadKey, "1");
+		} catch {}
+		if (reloadRequired) {
+			console.warn("[Anura Boot] Reloading once so the active service worker can control this page");
+			window.location.reload();
+			return;
+		}
+		console.error("[Anura Boot] Page is still not controlled after the one-time service worker reload", {
+			scope: swRegistration.scope,
+			active: swRegistration.active.state,
+		});
 	} else {
 		console.error("[Anura Boot] Service worker did not become active; continuing boot without worker control", {
 			scope: swRegistration?.scope,
@@ -252,7 +277,7 @@ window.addEventListener("load", async () => {
 			active: swRegistration?.active?.state ?? null,
 		});
 	}
-	setBootStage("service worker ready; initializing Anura processes");
+		setBootStage("service worker ready; initializing Anura processes");
 
 	navigator.serviceWorker.addEventListener("message", (event) => {
 		if (event.data.anura_target === "anura.sw.reinit") initComlink(); // this could accidentally be run twice but realistically there aren't any consequences for doing so
