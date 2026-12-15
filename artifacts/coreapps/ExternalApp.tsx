@@ -55,14 +55,31 @@ class ExternalApp extends App {
 	source: string;
 	icon = "/assets/icons/generic.svg";
 
+function externalAppDeploymentBase(): URL {
+	return new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+}
+function externalAppURL(path: string, base?: URL): URL {
+	const value = String(path);
+	if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(value) || /^(?:data|blob):/i.test(value)) return new URL(value);
+	const root = externalAppDeploymentBase();
+	if (value.startsWith(root.pathname)) return new URL(value, location.origin);
+	if (value.startsWith("/")) return new URL(value.replace(/^\/+/, ""), root);
+	return new URL(value, base ?? root);
+}
+function externalAppDirectory(source: string): URL {
+	const url = externalAppURL(source);
+	url.pathname = url.pathname.replace(/\/+$/, "") + "/";
+	url.search = ""; url.hash = "";
+	return url;
+}
+
 	constructor(manifest: AppManifest, source: string) {
 		super();
+		const sourceURL = externalAppDirectory(source);
 		this.manifest = manifest;
 		this.name = manifest.name;
-		if (manifest.icon) {
-			this.icon = source + "/" + manifest.icon;
-		}
-		this.source = source;
+		if (manifest.icon) this.icon = externalAppURL(manifest.icon, sourceURL).href;
+		this.source = sourceURL.href;
 		this.package = manifest.package;
 		this.hidden = manifest.hidden || false;
 	}
@@ -102,10 +119,9 @@ class ExternalApp extends App {
 				"top:0; left:0; bottom:0; right:0; width:100%; height:100%; " +
 					`border: none; margin: 0; padding: 0; background-color: ${bg};`,
 			);
-			iframe.setAttribute(
-				"src",
-				`${this.source}/${this.manifest.index}${this.manifest.index?.includes("?") ? "&" : "?"}args=${ExternalApp.serializeArgs(args)}`,
-			);
+			const appURL = externalAppURL(this.manifest.index || "index.html", new URL(this.source));
+			appURL.searchParams.set("args", ExternalApp.serializeArgs(args));
+			iframe.setAttribute("src", appURL.href);
 			win.content.appendChild(iframe);
 			iframe.id = `proc-${win.pid}`;
 
@@ -258,7 +274,7 @@ class ExternalApp extends App {
 
 			const matter = document.createElement("link");
 			matter.setAttribute("rel", "stylesheet");
-			matter.setAttribute("href", "/assets/matter.css");
+			matter.setAttribute("href", externalAppURL("/assets/matter.css").href);
 
 			iframe.contentWindow!.addEventListener("load", () => {
 				iframe.contentDocument!.head.appendChild(matter);
@@ -267,7 +283,7 @@ class ExternalApp extends App {
 			return win;
 		} else if (this.manifest.type === "manual") {
 			// This type of application is reserved only for scripts meant for hacking anura internals
-			const req = await fetch(`${this.source}/${this.manifest.handler}`);
+			const req = await fetch(externalAppURL(this.manifest.handler || "", new URL(this.source)));
 			const data = await req.text();
 			top!.window.eval(data);
 			// @ts-ignore
