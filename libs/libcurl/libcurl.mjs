@@ -909,12 +909,19 @@ Several C libraries are used, and their licenses are listed below:
     //shallow copy the original params object
     let params = Object.fromEntries(Object.entries(params_old));
 
-    if (resource instanceof Request) {
+    // Request objects may cross the service-worker / window boundary, so
+    // instanceof Request is not reliable for identifying them.
+    const isRequest = resource instanceof Request ||
+      (resource && typeof resource === "object" &&
+        typeof resource.url === "string" &&
+        typeof resource.arrayBuffer === "function" &&
+        resource.headers);
+    if (isRequest) {
       url = resource.url;
       params.headers = params.headers || Object.fromEntries(resource.headers);
       params.method = params.method || resource.method;
       let resource_body = await resource.arrayBuffer();
-      if (resource_body.byteLength !== 0) 
+      if (resource_body.byteLength !== 0)
         params.body = resource_body;
     }
     else if (typeof url === "string" || url instanceof String) {
@@ -982,7 +989,10 @@ Several C libraries are used, and their licenses are listed below:
 
   static async create_options(params) {
     let body = null;
-    if (params.body instanceof ReadableStream) {
+    // Chromium requires duplex="half" for streamed request bodies. The
+    // stream can originate in another realm, where instanceof ReadableStream
+    // returns false, so detect the body by presence instead of instanceof.
+    if (params.body !== undefined && params.body !== null) {
       params.duplex = "half";
     }
 
