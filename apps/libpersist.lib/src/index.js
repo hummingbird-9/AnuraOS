@@ -75,9 +75,10 @@ export class ProviderLoader {
 					this.basepath + "/" + provider + "/manifest.json",
 				),
 			);
-			let mod = await import(
-				"/fs/" + this.basepath + "/" + provider + "/" + manifest.handler
-			);
+			const appBase = new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+			const providerPath = this.basepath.replace(/^\/+/, "").replace(/\/+$/, "");
+			const providerURL = new URL(`fs/${providerPath}/${provider}/${manifest.handler}`, appBase);
+			let mod = await import(providerURL.href);
 			this.providers[manifest.name] = {
 				manifest,
 				mod,
