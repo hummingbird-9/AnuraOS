@@ -279,10 +279,16 @@ window.addEventListener("load", async () => {
 			} else if (stored !== milestone) {
 				await anura.settings.set("milestone", milestone);
 				if (anura.settings.get("use-sw-cache")) {
-					const tracker = document.getElementById("systemstatus")!;
-					const tracker_br = document.getElementById("systemstatus-br")!;
+					const existingTracker = document.getElementById("systemstatus") as HTMLElement | null;
+					const tracker = existingTracker ?? document.createElement("div");
+					if (!existingTracker) {
+						tracker.id = "systemstatus";
+						tracker.style.cssText = "position:fixed;left:50%;bottom:42px;transform:translateX(-50%);z-index:2147483000;max-width:min(90vw,560px);padding:12px 16px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:#202124;color:#fff;box-shadow:0 8px 28px #0006;font:14px/1.4 Arial,sans-serif;";
+						document.body.appendChild(tracker);
+					}
+					const trackerBreak = document.getElementById("systemstatus-br") as HTMLElement | null;
+					if (trackerBreak) trackerBreak.style.display = "unset";
 					tracker.style.display = "unset";
-					tracker_br.style.display = "unset";
 					tracker.innerText = "Anura is updating your system...";
 					try {
 						await new anura.fs.Shell().promises.rm("/anura_files", {
@@ -292,6 +298,7 @@ window.addEventListener("load", async () => {
 						console.debug("cache already invalidated");
 					}
 					await preloadFiles(tracker);
+					if (!existingTracker) tracker.remove();
 				}
 				console.debug("invalidated cache");
 				window.location.reload();
