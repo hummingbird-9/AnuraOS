@@ -1,0 +1,73 @@
+name: Build AnuraOS Linux Emulation image
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-linux-image.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: anura-linux-image
+  cancel-in-progress: false
+
+jobs:
+  build-linux-image:
+    name: Build Alpine x86 image
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out AnuraOS image builder
+        uses: actions/checkout@v4
+        with:
+          repository: MercuryWorkshop/anuraOS
+          ref: cc18239e5bf78e580265f09180cd079f9bc92f20
+          path: upstream
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Enable 32-bit container builds
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: 386
+
+      - name: Set up Rust nightly for Epoxy
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: i686-unknown-linux-gnu
+
+      - name: Install image build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang gcc-multilib libssl-dev pkg-config e2fsprogs jq
+
+      - name: Build Alpine kernel, initramfs, and root filesystem
+        working-directory: upstream
+        run: |
+          sudo bash x86_image_wizard/alpine/build-alpine-bin.sh
+          test -s build/x86images/alpine-boot/vmlinuz-virt
+          test -s build/x86images/alpine-boot/initramfs-virt
+          test -s build/x86images/alpine-rootfs/aa
+          test -s build/x86images/alpine-rootfs/au
+
+      - name: Prepare versioned release assets
+        working-directory: upstream
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/release-assets"
+          cp build/x86images/alpine-boot/vmlinuz-virt "$GITHUB_WORKSPACE/release-assets/vmlinuz-virt"
+          cp build/x86images/alpine-boot/initramfs-virt "$GITHUB_WORKSPACE/release-assets/initramfs-virt"
+          cp build/x86images/alpine-rootfs/* "$GITHUB_WORKSPACE/release-assets/"
+
+      - name: Publish Linux image assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: anura-linux-v1
+          name: AnuraOS Linux Emulation image v1
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          files: release-assets/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
