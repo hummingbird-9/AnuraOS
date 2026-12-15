@@ -129,23 +129,18 @@ class IframeProcess extends Process {
 		this.title = `Process ${pid}`;
 		this.#args = args;
 
-		this.frame = (
-			<iframe
-				id={`proc-${pid}`}
-				style="display: none;"
-				src={
-					"/display?content=" +
-					encodeURIComponent(`<!DOCTYPE html>
+		const processHTML = `<!DOCTYPE html>
 <html>
     <head>
         <script ${type === "module" ? 'type="module"' : ""}>
         ${type === "module" ? `globalThis.moduleProcess = await import("data:text/javascript;base64,${utoa(script)}"); if ( typeof moduleProcess?.main === "function" ) { await moduleProcess.main(${JSON.stringify(args)}); }` : script}
         </script>
     </head>
-</html>`)
-				}
-			></iframe>
-		) as ModuleProcessFrame;
+</html>`;
+		const processBase = new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+		const processURL = new URL("display", processBase);
+		processURL.searchParams.set("content", processHTML);
+		this.frame = (<iframe id={`proc-${pid}`} style="display: none;" src={processURL.href}></iframe>) as ModuleProcessFrame;
 
 		anura.processes.processesDiv.appendChild(this.frame);
 
