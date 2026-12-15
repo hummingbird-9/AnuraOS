@@ -88,9 +88,21 @@ let calendar: Calendar;
 const alttab = new AltTabView();
 
 let anura: Anura;
+let currentBootStage = "script loaded";
+const setBootStage = (stage: string) => {
+	currentBootStage = stage;
+	console.info("[Anura Boot]", stage);
+};
+window.addEventListener("unhandledrejection", (event) => {
+	console.error("[Anura Boot] Unhandled promise rejection during " + currentBootStage, event.reason);
+});
 // global
 
 window.addEventListener("load", async () => {
+	setBootStage("window loaded; importing Comlink");
+	window.setTimeout(() => {
+		console.warn("[Anura Boot] Startup is still at stage:", currentBootStage);
+	}, 12000);
 	const swShared: any = {
 		test: true,
 	};
@@ -99,6 +111,7 @@ window.addEventListener("load", async () => {
 
 	const comlinksrc = "/AnuraOS/libs/comlink/comlink.min.mjs";
 	const comlink = await import(comlinksrc);
+	setBootStage("Comlink loaded; preparing filesystem and config");
 
 	let conf, milestone, commit;
 	let bootStrapFs = Filer.fs;
@@ -124,7 +137,9 @@ window.addEventListener("load", async () => {
 		);
 	}
 
+	setBootStage("config loaded; initializing Anura storage and disk");
 	anura = await Anura.new(conf);
+	setBootStage("Anura instance initialized");
 	// Existing installs were disabled only because this static build lacked the image.
 	// Re-enable x86 once, after the matching Linux image has been published.
 	if (
@@ -156,6 +171,7 @@ window.addEventListener("load", async () => {
 	}
 
 	console.log(splashToRemove);
+	setBootStage("splash shown; registering service worker");
 
 	swShared.anura = anura;
 	swShared.sh = new anura.fs.Shell();
@@ -183,6 +199,7 @@ window.addEventListener("load", async () => {
 	navigator.serviceWorker.addEventListener("controllerchange", initComlink);
 
 	await navigator.serviceWorker.register("/AnuraOS/anura-sw.js");
+	setBootStage("service worker registration resolved");
 	if (!navigator.serviceWorker.controller) {
 		await new Promise<void>((resolve) => {
 			navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
@@ -191,6 +208,7 @@ window.addEventListener("load", async () => {
 		});
 	}
 	initComlink();
+	setBootStage("service worker ready; initializing Anura processes");
 
 	navigator.serviceWorker.addEventListener("message", (event) => {
 		if (event.data.anura_target === "anura.sw.reinit") initComlink(); // this could accidentally be run twice but realistically there aren't any consequences for doing so
@@ -204,6 +222,7 @@ window.addEventListener("load", async () => {
 	anura.sw = swProcess;
 	anura.processes.register(swProcess);
 
+	setBootStage("checking deployment milestone and cached state");
 	if (milestone) {
 		const isValidUUID = (uuid: string) =>
 			/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/.test(
@@ -247,6 +266,7 @@ window.addEventListener("load", async () => {
 			console.warn("invalid commit hash from server, ignoring...");
 		}
 	}
+	setBootStage("initializing Anurad and filesystem directories");
 	// Register requirements for anurad
 	anura.registerLib(new AnuradHelpersLib());
 
@@ -397,6 +417,7 @@ window.addEventListener("load", async () => {
 	// console.log(await swProxy.test);
 	// console.log(await swProxy.testfn());
 
+	setBootStage("filesystem ready; constructing desktop UI");
 	launcher = new Launcher(
 		clickoffChecker as HTMLDivElement,
 		updateClickoffChecker,
@@ -465,8 +486,10 @@ window.addEventListener("load", async () => {
 		anura.settings.set("handler-migration-complete", true);
 	}
 
+	setBootStage("desktop UI initialized; scheduling splash removal");
 	setTimeout(
 		() => {
+			setBootStage("boot completed; dispatching OOBE");
 			setTimeout(() => {
 				if (splashToRemove) {
 					splashToRemove.classList.add("hide");
