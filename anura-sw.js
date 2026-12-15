@@ -22,6 +22,15 @@ workbox.setConfig({
 workbox.core.skipWaiting();
 workbox.core.clientsClaim();
 
+// Explicitly claim pages in the AnuraOS deployment scope as soon as activation finishes.
+self.addEventListener("activate", (event) => {
+	event.waitUntil(
+		self.clients.claim().then(() => {
+			console.info("[Anura SW] Claiming eligible pages in scope:", self.registration.scope);
+		}),
+	);
+});
+
 importScripts("/AnuraOS/sw/consts.js", "/AnuraOS/sw/messages.js", "/AnuraOS/sw/fs.js");
 importScripts(
 	"/AnuraOS/sw/routes/fs.js",
