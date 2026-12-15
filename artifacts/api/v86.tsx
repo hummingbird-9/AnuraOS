@@ -298,11 +298,18 @@ class V86Backend {
 
 			bios: { url: appAsset("bios/seabios.bin") },
 			vga_bios: { url: appAsset("bios/vgabios.bin") },
+			// Keep guest TCP traffic on the Wisp transport. Wisp does not
+			// forward arbitrary UDP, so DNS must use v86's built-in DoH resolver.
+			// This is only for name resolution; package downloads and other
+			// guest TCP connections still travel through the Wisp relay.
 			net_device: {
 				relay_url: anura.wsproxyURL
-					.replace("ws://", "wisp://")
-					.replace("wss://", "wisps://"),
+					.replace(/^ws:\/\//, "wisp://")
+					.replace(/^wss:\/\//, "wisps://"),
 				type: "virtio",
+				masquerade: true,
+				dns_method: "doh",
+				doh_server: "cloudflare-dns.com",
 			},
 
 			// initial_state: { url: "/images/v86state.bin" },
