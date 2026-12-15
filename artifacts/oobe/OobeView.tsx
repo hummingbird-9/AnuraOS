@@ -369,36 +369,82 @@ async function installx86(tracker = document.getElementById("tracker")) {
 		asset.startsWith("https://") || asset.startsWith("http://")
 			? new URL(asset).href
 			: new URL(asset.replace(/^[/]+/, ""), new URL("./", location.href)).href;
-	const fetchAsset = async (asset: string, label = asset) => {
+	const fetchAsset = async (asset: string, label = asset): Promise<Blob> => {
 		const url = resolveAsset(asset);
 		const sameOrigin = new URL(url).origin === location.origin;
 		let lastError: unknown;
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			const controller = new AbortController();
-			const timeout = window.setTimeout(() => controller.abort(), 240000);
-			try {
-				const response = sameOrigin
-					? await fetch(url, { signal: controller.signal })
-					: await anura.net.fetch(url, {
-							redirect: "follow",
-							signal: controller.signal,
-						});
-				if (!response.ok) {
-					throw new Error(`HTTP ${response.status} while downloading ${label}`);
+			let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+			const waitFor = async <T>(
+				operation: Promise<T>,
+				phase: string,
+			): Promise<T> => {
+				let timeout = 0;
+				try {
+					return await Promise.race([
+						operation,
+						new Promise<T>((_, reject) => {
+							timeout = window.setTimeout(() => {
+								controller.abort();
+								reject(
+									new Error(
+										label + " stalled while " + phase + "; no data arrived for 90 seconds",
+									),
+								);
+							}, 90000);
+						}),
+					]);
+				} finally {
+					window.clearTimeout(timeout);
 				}
-				return response;
+			};
+			try {
+				const response = await waitFor(
+					sameOrigin
+						? fetch(url, { signal: controller.signal })
+						: anura.net.fetch(url, {
+								redirect: "follow",
+								signal: controller.signal,
+							}),
+					"connecting",
+				);
+				if (!response.ok) {
+					throw new Error("HTTP " + response.status + " while downloading " + label);
+				}
+				if (!response.body) {
+					throw new Error(label + " did not provide a readable response body");
+				}
+				reader = response.body.getReader();
+				const parts: Blob[] = [];
+				let received = 0;
+				while (true) {
+					const result = await waitFor(reader.read(), "receiving data");
+					if (result.done) break;
+					if (result.value?.byteLength) {
+						parts.push(new Blob([result.value as unknown as BlobPart]));
+						received += result.value.byteLength;
+					}
+				}
+				const blob = new Blob(parts);
+				if (blob.size === 0 || received === 0) {
+					throw new Error(label + " downloaded as an empty file");
+				}
+				return blob;
 			} catch (error) {
 				lastError = error;
+				try {
+					reader?.cancel().catch(() => {});
+				} catch {}
 				if (attempt < 3) {
-					tracker!.innerText = `Retrying ${label} (${attempt + 1}/3)`;
+					tracker!.innerText = "Retrying " + label + " (" + (attempt + 1) + "/3)";
 					await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
 				}
-			} finally {
-				window.clearTimeout(timeout);
 			}
 		}
 		throw new Error(
-			`Unable to download ${label} after 3 attempts: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
+			"Unable to download " + label + " after 3 attempts: " +
+			(lastError instanceof Error ? lastError.message : String(lastError)),
 		);
 	};
 
@@ -425,9 +471,9 @@ async function installx86(tracker = document.getElementById("tracker")) {
 
 	const rootfs = imageConfig.rootfs;
 	if (typeof rootfs === "string") {
-		const response = await fetchAsset(rootfs);
+		const rootfsBlob = await fetchAsset(rootfs);
 		//@ts-ignore
-		await anura.x86hdd.loadfile(await response.blob());
+		await anura.x86hdd.loadfile(rootfsBlob);
 	} else if (Array.isArray(rootfs) && rootfs.length > 0) {
 		const files: Blob[] = [];
 		// Download one 50 MB disk chunk at a time. Parallel transfers can
@@ -436,8 +482,7 @@ async function installx86(tracker = document.getElementById("tracker")) {
 			const part = rootfs[index]!;
 			const label = `Linux disk chunk ${index + 1}/${rootfs.length}`;
 			tracker!.innerText = `Downloading x86 rootfs: ${label}`;
-			const response = await fetchAsset(part, label);
-			const chunk = await response.blob();
+			const chunk = await fetchAsset(part, label);
 			if (chunk.size === 0) {
 				throw new Error(`${label} downloaded as an empty file`);
 			}
