@@ -125,6 +125,16 @@ window.addEventListener("load", async () => {
 	}
 
 	anura = await Anura.new(conf);
+	// Existing installs were disabled only because this static build lacked the image.
+	// Re-enable x86 once, after the matching Linux image has been published.
+	if (
+		anura.settings.get("oobe-complete") &&
+		anura.config.x86?.alpine?.available === true &&
+		!anura.settings.get("x86-image-migration-v1")
+	) {
+		await anura.settings.set("x86-disabled", false);
+		await anura.settings.set("x86-image-migration-v1", true);
+	}
 	if (bootStrapFs instanceof LocalFS) {
 		anura.settings.cache["bootFromOPFS"] = true;
 	} else {
@@ -606,7 +616,37 @@ document.addEventListener("anura-login-completed", async () => {
 	await bootUserCustomizations();
 
 	if (!anura.settings.get("x86-disabled")) {
-		await bootx86();
+		if (
+			anura.settings.get("oobe-complete") &&
+			anura.config.x86?.[anura.settings.get("x86-image") || "alpine"]?.available === true &&
+			!anura.settings.get("x86-image-installed")
+		) {
+			const tracker = document.getElementById("systemstatus")!;
+			const previousDisplay = tracker.style.display;
+			tracker.style.display = "unset";
+			tracker.innerText = "Installing Linux Emulation...";
+			try {
+				await installx86(tracker);
+			} catch (error) {
+				console.error("Unable to install Linux Emulation image:", error);
+				anura.notifications.add({
+					title: "Linux Emulation setup failed",
+					description: error instanceof Error ? error.message : String(error),
+					timeout: "never",
+				});
+			} finally {
+				tracker.style.display = previousDisplay;
+				tracker.innerText = "";
+			}
+		}
+		// First boot keeps the upstream behaviour; existing installs start x86
+		// only after the disk image has downloaded successfully.
+		if (
+			!anura.settings.get("oobe-complete") ||
+			anura.settings.get("x86-image-installed")
+		) {
+			await bootx86();
+		}
 	}
 
 	if (anura.settings.get("kiosk-mode")) {
