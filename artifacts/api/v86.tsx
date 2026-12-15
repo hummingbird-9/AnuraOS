@@ -149,8 +149,10 @@ async function InitV86Hdd(): Promise<FakeFile> {
 			}
 		},
 		save: async (emulator = anura.x86?.emulator) => {
+			const blockCache = emulator?.disk_images?.hda?.block_cache;
+			if (!blockCache) return;
 			const part_cache: any = {};
-			for (const [offset, buffer] of emulator.disk_images.hda.block_cache) {
+			for (const [offset, buffer] of blockCache) {
 				const start = offset * BUF_SIZE;
 				const starti = Math.floor(start / SLICE_SIZE);
 				let i = starti;
@@ -261,17 +263,24 @@ class V86Backend {
 		const Path = Filer.Path;
 		const Buffer = Filer.Buffer;
 		const sh = new fs.Shell();
+		// Derive the asset base from the active service worker scope so this also
+		// works when AnuraOS is hosted beneath a GitHub Pages project path.
+		const appBase = new URL(
+			"./",
+			navigator.serviceWorker.controller?.scriptURL ?? location.href,
+		);
+		const appAsset = (path: string) => new URL(path, appBase).href;
 
 		this.emulator = new V86({
-			wasm_path: "/lib/v86.wasm",
+			wasm_path: appAsset("lib/v86.wasm"),
 			memory_size: anura.settings.get("x86-memory") * 1024 * 1024,
 			vga_memory_size: 8 * 1024 * 1024,
 			screen_container: this.screen_container,
 			initrd: {
-				url: "/fs/boot/initrd.img",
+				url: appAsset("fs/boot/initrd.img"),
 			},
 			bzimage: {
-				url: "/fs/boot/bzimage",
+				url: appAsset("fs/boot/bzimage"),
 				async: false,
 			},
 
@@ -284,8 +293,8 @@ class V86Backend {
 				"rw init=/sbin/init root=/dev/sda rootfstype=ext4 random.trust_cpu=on 8250.nr_uarts=10 spectre_v2=off pti=off mitigations=off ipv6.disable=1",
 			filesystem: { fs, sh, Path, Buffer },
 
-			bios: { url: "/bios/seabios.bin" },
-			vga_bios: { url: "/bios/vgabios.bin" },
+			bios: { url: appAsset("bios/seabios.bin") },
+			vga_bios: { url: appAsset("bios/vgabios.bin") },
 			net_device: {
 				relay_url: anura.wsproxyURL
 					.replace("ws://", "wisp://")
