@@ -194,7 +194,7 @@ class OobeView {
 					</label>
 					<div class="sub">
 						<span class="material-symbols-outlined">info</span>
-						&nbsp;This allows you to run Linux applications on AnuraOS.
+						&nbsp;Linux Emulation is unavailable in this static build because its virtual machine image is not included.
 					</div>
 					<br></br>
 					<label class="matter-checkbox">
