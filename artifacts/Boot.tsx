@@ -176,8 +176,13 @@ window.addEventListener("load", async () => {
 	swShared.anura = anura;
 	swShared.sh = new anura.fs.Shell();
 	let comlinkController: ServiceWorker | null = null;
-	async function initComlink() {
-		const controller = navigator.serviceWorker.controller;
+	let swRegistration: ServiceWorkerRegistration | null = null;
+	async function initComlink(preferredWorker?: ServiceWorker | null) {
+		const controller =
+			preferredWorker ??
+			navigator.serviceWorker.controller ??
+			swRegistration?.active ??
+			null;
 		if (!controller || controller === comlinkController) return;
 		comlinkController = controller;
 		const { port1, port2 } = new MessageChannel();
@@ -196,18 +201,57 @@ window.addEventListener("load", async () => {
 			});
 	}
 
-	navigator.serviceWorker.addEventListener("controllerchange", initComlink);
+	navigator.serviceWorker.addEventListener("controllerchange", () => {
+		void initComlink();
+	});
 
-	await navigator.serviceWorker.register("/AnuraOS/anura-sw.js");
+	swRegistration = await navigator.serviceWorker.register("/AnuraOS/anura-sw.js");
 	setBootStage("service worker registration resolved");
 	if (!navigator.serviceWorker.controller) {
 		await new Promise<void>((resolve) => {
-			navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), {
-				once: true,
-			});
+			const watchedWorker =
+				swRegistration?.installing ??
+				swRegistration?.waiting ??
+				swRegistration?.active ??
+				null;
+			let settled = false;
+			let timeout: number | undefined;
+			const finish = () => {
+				if (settled) return;
+				settled = true;
+				if (timeout !== undefined) window.clearTimeout(timeout);
+				navigator.serviceWorker.removeEventListener("controllerchange", finish);
+				watchedWorker?.removeEventListener("statechange", checkWorkerState);
+				resolve();
+			};
+			const checkWorkerState = () => {
+				if (!watchedWorker) return;
+				console.info("[Anura Boot] Service worker lifecycle state:", watchedWorker.state);
+				if (watchedWorker.state === "activated" || watchedWorker.state === "redundant") {
+					finish();
+				}
+			};
+			timeout = window.setTimeout(finish, 5000);
+			navigator.serviceWorker.addEventListener("controllerchange", finish);
+			watchedWorker?.addEventListener("statechange", checkWorkerState);
+			checkWorkerState();
 		});
 	}
-	initComlink();
+	if (navigator.serviceWorker.controller) {
+		initComlink(navigator.serviceWorker.controller);
+	} else if (swRegistration?.active?.state === "activated") {
+		console.warn(
+			"[Anura Boot] Active service worker has not claimed this page; initializing Comlink through the active worker",
+		);
+		initComlink(swRegistration.active);
+	} else {
+		console.error("[Anura Boot] Service worker did not become active; continuing boot without worker control", {
+			scope: swRegistration?.scope,
+			installing: swRegistration?.installing?.state ?? null,
+			waiting: swRegistration?.waiting?.state ?? null,
+			active: swRegistration?.active?.state ?? null,
+		});
+	}
 	setBootStage("service worker ready; initializing Anura processes");
 
 	navigator.serviceWorker.addEventListener("message", (event) => {
