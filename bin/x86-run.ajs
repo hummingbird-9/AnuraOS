@@ -15,9 +15,30 @@ export async function main(args) {
         );
         return;
     }
-    if (!anura.x86.ready) {
+    // The desktop can become interactive before the guest Linux OS finishes
+    // its first boot. Keep this terminal open and wait for the guest handshake
+    // instead of failing immediately when the user opens it too early.
+    const bootWaitStarted = Date.now();
+    let nextProgressNotice = 0;
+    while (anura.x86 && !anura.x86.ready) {
+        const elapsedSeconds = Math.floor((Date.now() - bootWaitStarted) / 1000);
+        if (elapsedSeconds >= 300) {
+            println(
+                "\u001b[33mLinux has not reported ready after 5 minutes. Check the x86 Manager window for boot output, then reopen this terminal.\u001b[0m",
+            );
+            return;
+        }
+        if (elapsedSeconds >= nextProgressNotice) {
+            println(
+                "\u001b[33mStarting the Linux subsystem... " + elapsedSeconds + "s\u001b[0m",
+            );
+            nextProgressNotice += 10;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (!anura.x86) {
         println(
-            "\u001b[33mThe Anura x86 subsystem has not yet booted. Please wait for the notification that it has booted and try again.\u001b[0m",
+            "\u001b[33mThe Anura x86 subsystem was stopped before it became ready.\u001b[0m",
         );
         return;
     }
