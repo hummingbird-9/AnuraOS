@@ -84,24 +84,24 @@ class Anura {
 
 		// Create a set of streams for stdio to pipe to, useful for debugging
 		createStreams: (prefix?: string) => {
-			const de = new TextEncoder();
+			const toText = (message: unknown): string => {
+				if (typeof message === "string") return message;
+				if (message instanceof ArrayBuffer || ArrayBuffer.isView(message)) {
+					return new TextDecoder().decode(message as BufferSource);
+				}
+				return String(message ?? "");
+			};
 
 			return {
 				stdout: new WritableStream({
 					write: (message) => {
-						if (typeof message !== "string") {
-							message = new TextDecoder().decode(message);
-						}
-						console.log(`anuraOS: ${prefix ? `[${prefix}] ` : ""}${message}`);
+						console.log(`anuraOS: ${prefix ? `[${prefix}] ` : ""}${toText(message)}`);
 					},
 				}),
 
 				stderr: new WritableStream({
 					write: (message) => {
-						if (typeof message !== "string") {
-							message = new TextDecoder().decode(message);
-						}
-						console.error(`anuraOS: ${prefix ? `[${prefix}] ` : ""}${message}`);
+						console.error(`anuraOS: ${prefix ? `[${prefix}] ` : ""}${toText(message)}`);
 					},
 				}),
 			};
