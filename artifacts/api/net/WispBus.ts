@@ -213,6 +213,45 @@ class WispBus {
 		return undefined;
 	}
 
+	waitForUpstreamOpen(): Promise<void> {
+		const upstream = this.upstream as any;
+		if (upstream.readyState === WispBus.OPEN || upstream.readyState === "open") {
+			return Promise.resolve();
+		}
+		if (
+			upstream.readyState === WispBus.CLOSING ||
+			upstream.readyState === WispBus.CLOSED ||
+			upstream.readyState === "closing" ||
+			upstream.readyState === "closed"
+		) {
+			return Promise.reject(new Error("Wisp upstream is already closed"));
+		}
+
+		return new Promise((resolve, reject) => {
+			const cleanup = () => {
+				upstream.removeEventListener("open", onOpen);
+				upstream.removeEventListener("error", onError);
+				upstream.removeEventListener("close", onClose);
+			};
+			const onOpen = () => {
+				cleanup();
+				resolve();
+			};
+			const onError = () => {
+				cleanup();
+				reject(new Error("Wisp upstream WebSocket failed to connect"));
+			};
+			const onClose = () => {
+				cleanup();
+				reject(new Error("Wisp upstream WebSocket closed before connecting"));
+			};
+
+			upstream.addEventListener("open", onOpen, { once: true });
+			upstream.addEventListener("error", onError, { once: true });
+			upstream.addEventListener("close", onClose, { once: true });
+		});
+	}
+
 	getFakeWispProxySocket() {
 		// eslint-disable-next-line @typescript-eslint/no-this-alias
 		const bus = this;
@@ -246,21 +285,37 @@ class WispBus {
 					});
 				});
 
-				// Next tick: signal open, then send initial CONTINUE packet
-				setTimeout(() => {
-					this.readyState = WispBus.OPEN;
-					this.dispatchEvent(new Event("open"));
+				// Do not announce this socket as ready until the real Wisp
+				// WebSocket has completed its handshake. Otherwise the first TCP
+				// CONNECT packet can be sent while the upstream is still CONNECTING.
+				void bus.waitForUpstreamOpen().then(
+					() => {
+						if (this.readyState !== WispBus.CONNECTING) return;
+						this.readyState = WispBus.OPEN;
+						this.dispatchEvent(new Event("open"));
 
-					// initial CONTINUE packet
-					const contPkt = wisp.createWispPacket({
-						packetType: wisp.CONTINUE,
-						streamID: 0,
-						remainingBuffer: bus.upstreamBuffer,
-					});
-					this.dispatchEvent(
-						new MessageEvent("message", { data: contPkt.buffer }),
-					);
-				}, 0);
+						const contPkt = wisp.createWispPacket({
+							packetType: wisp.CONTINUE,
+							streamID: 0,
+							remainingBuffer: bus.upstreamBuffer,
+						});
+						this.dispatchEvent(
+							new MessageEvent("message", { data: contPkt.buffer }),
+						);
+					},
+					(error) => {
+						console.error("Wisp upstream connection failed:", error);
+						this.readyState = WispBus.CLOSED;
+						this.dispatchEvent(new Event("error"));
+						this.dispatchEvent(
+							new CloseEvent("close", {
+								code: 1011,
+								reason: "Wisp upstream unavailable",
+								wasClean: false,
+							}),
+						);
+					},
+				);
 			}
 
 			send(data: any) {
