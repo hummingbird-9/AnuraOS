@@ -160,7 +160,7 @@ class ExploreApp extends App {
 				Code. You can download it from the Developer Repository in{" "}
 				<span>
 					<img
-						src="/apps/marketplace.app/playstore.webp"
+						src="/AnuraOS/apps/marketplace.app/playstore.webp"
 						alt="Marketplace Icon"
 					/>
 					<a href="javascript:anura.apps['anura.store'].open();">Marketplace</a>
