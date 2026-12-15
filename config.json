@@ -32,32 +32,32 @@
   },
   "x86": {
     "alpine": {
-      "bzimage": "/x86images/alpine-boot/vmlinuz-virt",
-      "initrd": "/x86images/alpine-boot/initramfs-virt",
+      "bzimage": "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/vmlinuz-virt",
+      "initrd": "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/initramfs-virt",
       "rootfs": [
-        "x86images/alpine-rootfs/aa",
-        "x86images/alpine-rootfs/ab",
-        "x86images/alpine-rootfs/ac",
-        "x86images/alpine-rootfs/ad",
-        "x86images/alpine-rootfs/ae",
-        "x86images/alpine-rootfs/af",
-        "x86images/alpine-rootfs/ag",
-        "x86images/alpine-rootfs/ah",
-        "x86images/alpine-rootfs/ai",
-        "x86images/alpine-rootfs/aj",
-        "x86images/alpine-rootfs/ak",
-        "x86images/alpine-rootfs/al",
-        "x86images/alpine-rootfs/am",
-        "x86images/alpine-rootfs/an",
-        "x86images/alpine-rootfs/ao",
-        "x86images/alpine-rootfs/ap",
-        "x86images/alpine-rootfs/aq",
-        "x86images/alpine-rootfs/ar",
-        "x86images/alpine-rootfs/as",
-        "x86images/alpine-rootfs/at",
-        "x86images/alpine-rootfs/au"
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/aa",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ab",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ac",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ad",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ae",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/af",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ag",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ah",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ai",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/aj",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ak",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/al",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/am",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/an",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ao",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ap",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/aq",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/ar",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/as",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/at",
+        "https://github.com/hummingbird-9/AnuraOS/releases/download/anura-linux-v1/au"
       ],
-      "available": false
+      "available": true
     }
   }
 }
