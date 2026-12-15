@@ -49,6 +49,9 @@ jobs:
         working-directory: upstream/x86_image_wizard/alpine
         run: |
           sudo env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=$CARGO_HOME" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" bash build-alpine-bin.sh
+          # The image builder runs part of the filesystem setup with sudo.
+          # Make the generated release assets readable by the Actions runner.
+          sudo chmod -R a+r ../../build/x86images/alpine-boot ../../build/x86images/alpine-rootfs
           test -s ../../build/x86images/alpine-boot/vmlinuz-virt
           test -s ../../build/x86images/alpine-boot/initramfs-virt
           test -s ../../build/x86images/alpine-rootfs/aa
