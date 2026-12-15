@@ -22,7 +22,7 @@ class WallpaperAndStyle extends App {
 		if (path.startsWith(appBase.pathname)) {
 			return new URL(path, location.origin).href;
 		}
-		return new URL(path.replace(/^\\/+/, ""), appBase).href;
+		return new URL(path.replace(/^\/+/, ""), appBase).href;
 	}
 
 	async getFilePicker() {
@@ -770,7 +770,5 @@ class WallpaperAndStyle extends App {
 			win.content.appendChild(message);
 		}
 		return win;
-	}
-
 	}
 }
