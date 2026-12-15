@@ -470,7 +470,10 @@ async function installx86(tracker = document.getElementById("tracker")) {
 	);
 
 	const rootfs = imageConfig.rootfs;
-	if (typeof rootfs === "string") {
+	const diskAlreadyInstalled = Number(anura.x86hdd.size) > 0;
+	if (diskAlreadyInstalled) {
+		console.info("[Anura x86] Reusing the existing Linux virtual disk.");
+	} else if (typeof rootfs === "string") {
 		const rootfsBlob = await fetchAsset(rootfs);
 		//@ts-ignore
 		await anura.x86hdd.loadfile(rootfsBlob);
