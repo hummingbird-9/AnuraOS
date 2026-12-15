@@ -6,11 +6,11 @@
     "apps/v86-terminal.app"
   ],
   "libs": [
-    "/apps/libfileview.lib",
-    "/apps/libfilepicker.lib",
-    "/apps/libstore.lib",
-    "/apps/libpersist.lib",
-    "/apps/libhterm.lib"
+    "apps/libfileview.lib",
+    "apps/libfilepicker.lib",
+    "apps/libstore.lib",
+    "apps/libpersist.lib",
+    "apps/libhterm.lib"
   ],
   "bin": [
     "/AnuraOS/bin/chimerix.ajs",
