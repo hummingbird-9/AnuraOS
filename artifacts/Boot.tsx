@@ -709,9 +709,18 @@ document.addEventListener("anura-login-completed", async () => {
 			selectedX86Config?.available === true &&
 			(!anura.settings.get("x86-image-installed") || !(await x86FilesReady()))
 		) {
-			const tracker = document.getElementById("systemstatus")!;
+			const existingTracker = document.getElementById("systemstatus") as HTMLElement | null;
+			const tracker = existingTracker ?? document.createElement("div");
+			const createdTracker = existingTracker === null;
+			if (createdTracker) {
+				tracker.id = "anura-x86-install-progress";
+				tracker.setAttribute("role", "status");
+				tracker.setAttribute("aria-live", "polite");
+				tracker.style.cssText = "position:fixed;left:50%;bottom:42px;transform:translateX(-50%);z-index:2147483000;max-width:min(90vw,560px);padding:12px 16px;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:#202124;color:#fff;box-shadow:0 8px 28px #0006;font:14px/1.4 Arial,sans-serif;";
+				document.body.appendChild(tracker);
+			}
 			const previousDisplay = tracker.style.display;
-			tracker.style.display = "unset";
+			tracker.style.display = "block";
 			tracker.innerText = "Checking Linux Emulation installation...";
 			try {
 				await installx86(tracker);
@@ -723,8 +732,8 @@ document.addEventListener("anura-login-completed", async () => {
 					timeout: "never",
 				});
 			} finally {
-				tracker.style.display = previousDisplay;
-				tracker.innerText = "";
+				if (createdTracker) tracker.remove();
+				else { tracker.style.display = previousDisplay; tracker.innerText = ""; }
 			}
 		}
 
