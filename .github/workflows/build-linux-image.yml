@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: anura-linux-image
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-linux-image:
