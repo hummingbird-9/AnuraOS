@@ -103,7 +103,7 @@ jobs:
               repo: context.repo.repo,
               path,
               message: "Enable Linux Emulation after publishing Alpine image",
-              content: Buffer.from(JSON.stringify(config, null, 2) + "\\n").toString("base64"),
+              content: Buffer.from(JSON.stringify(config, null, 2) + "\n").toString("base64"),
               sha: file.sha,
               branch: "main"
             });
