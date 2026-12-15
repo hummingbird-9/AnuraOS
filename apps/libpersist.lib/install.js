@@ -1,8 +1,10 @@
 export default function install(anura) {
 	const directories = anura.settings.get("directories");
 
+	return new Promise((resolve, reject) => {
 	anura.fs.exists(directories["opt"] + "/anura.persistence", async (exists) => {
-		if (exists) return;
+	try {
+		if (exists) { resolve(null); return; }
 		await anura.fs.promises.mkdir(directories["opt"] + "/anura.persistence");
 		await anura.fs.promises.mkdir(
 			directories["opt"] + "/anura.persistence/providers",
@@ -88,5 +90,10 @@ export default class Anureg extends PersistenceProvider {
 export const using = ["fs", "basepath"];
 export const lifecycle = ["init"];`,
 		);
+		resolve(null);
+	} catch (error) {
+		reject(error);
+	}
+	});
 	});
 }
