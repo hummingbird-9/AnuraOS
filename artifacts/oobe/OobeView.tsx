@@ -1,3 +1,11 @@
+async function getAnuraServiceWorker(): Promise<ServiceWorker> {
+	if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
+	const registration = await navigator.serviceWorker.ready;
+	const worker = registration.active;
+	if (worker && worker.state === "activated") return worker;
+	throw new Error("AnuraOS service worker is not active yet. Reload the page and try again.");
+}
+
 class OobeView {
 	state = $state({
 		color: "white",
@@ -235,10 +243,11 @@ class OobeView {
 
 									if (this.state.localfsdriver) {
 										await (window as any).idbKeyval.set("bootFromOPFS", true);
-										navigator.serviceWorker.controller?.postMessage({
-											anura_target: "anura.bootFromOPFS",
-											value: true,
-										});
+										const worker = await getAnuraServiceWorker();
+									worker.postMessage({
+										anura_target: "anura.bootFromOPFS",
+										value: true,
+									});
 									}
 									this.nextStep();
 								}}
@@ -287,7 +296,8 @@ class OobeView {
 				</div>
 			),
 			on: async () => {
-				await navigator.serviceWorker.controller!.postMessage({
+				const worker = await getAnuraServiceWorker();
+				worker.postMessage({
 					anura_target: "anura.cache",
 					value: anura.settings.get("use-sw-cache"),
 				});
@@ -502,27 +512,38 @@ async function installx86(tracker = document.getElementById("tracker")) {
 
 async function preloadFiles(tracker = document.getElementById("tracker")) {
 	try {
-		const list = await (await fetch("cache-load.json")).json();
-		/*
-		 * The list has a few items that aren't exactly real
-		 * as a result of the developers schizophrenia.
-		 * Because of this, there will be a few errors on the fetch.
-		 * These can safely be ignored, just like the voices in
-		 * the developers head.
-		 */
-		const chunkSize = 10;
-		const promises = [];
-		let i = 0;
-		for (const item in list) {
-			promises.push(fetch(list[item]));
-			if (Number(item) % chunkSize === chunkSize - 1) {
-				await Promise.all(promises);
-			}
-			tracker!.innerText = `Downloading anura system files, chunk ${i}/${list.length}`;
-			i++;
+		const appBase = new URL("./", document.baseURI);
+		const listResponse = await fetch(new URL("cache-load.json", appBase));
+		if (!listResponse.ok) {
+			throw new Error("Unable to load cache-load.json: HTTP " + listResponse.status);
 		}
-		await Promise.all(promises);
+		const list = await listResponse.json();
+		const items = Object.values(list) as string[];
+		const chunkSize = 10;
+		let batch: Promise<void>[] = [];
+
+		for (let i = 0; i < items.length; i++) {
+			const assetURL = new URL(String(items[i]), appBase);
+			batch.push(
+				fetch(assetURL)
+					.then((response) => {
+						if (!response.ok) {
+							console.debug("[Anura OOBE] Optional preload asset unavailable:", assetURL.href, response.status);
+						}
+					})
+					.catch((error) => {
+						console.warn("[Anura OOBE] Could not preload asset:", assetURL.href, error);
+					}),
+			);
+			if (tracker) tracker.innerText = `Downloading Anura system files: ${i + 1}/${items.length}`;
+			if (batch.length >= chunkSize) {
+				await Promise.all(batch);
+				batch = [];
+			}
+		}
+		await Promise.all(batch);
+		console.info("[Anura OOBE] Asset preload finished", { total: items.length });
 	} catch (e) {
-		console.warn("error durring oobe preload", e);
+		console.warn("Error during OOBE preload", e);
 	}
 }
