@@ -37,6 +37,9 @@ jobs:
         with:
           targets: i686-unknown-linux-gnu
 
+      - name: Install the 32-bit Rust standard library
+        run: rustup target add i686-unknown-linux-gnu --toolchain nightly
+
       - name: Install image build dependencies
         run: |
           sudo apt-get update
