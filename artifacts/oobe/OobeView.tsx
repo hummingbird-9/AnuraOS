@@ -355,7 +355,7 @@ class OobeView {
 		await anura.settings.set("oobe-complete", true);
 		if (this.state.localfsdriver) {
 			await anura.fs.promises.writeFile(
-				"/opfs/anura_settings.json",
+				"/anura_settings.json",
 				JSON.stringify(anura.settings.cache),
 			);
 			window.location.reload(); // need to reboot to go through firstboot again if using new opfs driver
