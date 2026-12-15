@@ -194,7 +194,7 @@ class OobeView {
 					</label>
 					<div class="sub">
 						<span class="material-symbols-outlined">info</span>
-						&nbsp;Linux Emulation is unavailable in this static build because its virtual machine image is not included.
+						&nbsp;Run Linux applications in AnuraOS using the built-in x86 virtual machine.
 					</div>
 					<br></br>
 					<label class="matter-checkbox">
@@ -224,6 +224,7 @@ class OobeView {
 							<button
 								on:click={async () => {
 									anura.settings.set("x86-disabled", !this.state.v86Enabled);
+									await anura.settings.set("x86-image-migration-v1", true);
 									anura.settings.set("use-sw-cache", this.state.offlineEnabled);
 									anura.settings.set("applist", [
 										...anura.settings.get("applist"),
@@ -363,10 +364,14 @@ async function installx86(tracker = document.getElementById("tracker")) {
 
 	// Resolve root-relative asset paths beneath this GitHub Pages subdirectory.
 	const resolveAsset = (asset: string) =>
-		new URL(asset.replace(/^[/]+/, ""), new URL("./", location.href)).href;
+		asset.startsWith("https://") || asset.startsWith("http://")
+			? new URL(asset).href
+			: new URL(asset.replace(/^[/]+/, ""), new URL("./", location.href)).href;
 	const fetchAsset = async (asset: string) => {
 		const url = resolveAsset(asset);
-		const response = await fetch(url);
+		const response = new URL(url).origin === location.origin
+			? await fetch(url)
+			: await anura.net.fetch(url, { redirect: "follow" });
 		if (!response.ok) {
 			throw new Error(`x86 asset request failed (${response.status}): ${url}`);
 		}
@@ -411,6 +416,7 @@ async function installx86(tracker = document.getElementById("tracker")) {
 		//@ts-ignore
 		await anura.x86hdd.loadfile(new Blob(files));
 	}
+	await anura.settings.set("x86-image-installed", true);
 	console.debug("done installing x86");
 }
 
