@@ -227,9 +227,15 @@ async function handleDavRequest({ request, url }) {
 	}
 }
 
+// Match only the WebDAV endpoint. A loose /dav/ regex also intercepted
+// static files such as /sw/routes/dav.js during the offline asset preload.
+const davEndpoint = new URL("dav/", self.registration.scope).pathname;
 for (const method of supportedWebDAVMethods) {
 	workbox.routing.registerRoute(
-		/\/dav/,
+		({ url }) =>
+			url.origin === self.location.origin &&
+			(url.pathname === davEndpoint.slice(0, -1) ||
+				url.pathname.startsWith(davEndpoint)),
 		async (event) => {
 			return await handleDavRequest(event);
 		},
