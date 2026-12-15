@@ -1,5 +1,8 @@
 type WispClientMapping = {
 	remoteId: number;
+	localStreamID: number;
+	virtualServerID: number;
+	sourceID: string;
 	handler: WebSocket | RTCDataChannel;
 	packetCallBack: any;
 };
@@ -89,6 +92,7 @@ class WispBus {
 
 	handleIncomingPacket(sourceID: string, packet: Uint8Array) {
 		const parsed = wisp.parseIncomingPacket(packet)!;
+		let globalStreamID: number | undefined;
 
 		if (sourceID !== "upstream") {
 			if (parsed.streamID === 0) {
@@ -98,11 +102,9 @@ class WispBus {
 				}
 				return;
 			}
-
-			//@ts-expect-error
-			parsed.streamID = this.serverMappings
-				.get(sourceID)!
-				.clients?.get(parsed!.streamID);
+			globalStreamID = this.serverMappings
+				.get(sourceID)
+				?.clients.get(parsed.streamID);
 		} else {
 			if (parsed.streamID === 0) {
 				if (parsed.packetType === wisp.CONTINUE) {
@@ -110,13 +112,43 @@ class WispBus {
 				}
 				return;
 			}
-			parsed.streamID = this.upstreamClients.get(parsed!.streamID)!;
+			globalStreamID = this.upstreamClients.get(parsed.streamID);
 		}
 
-		const reconstructedPacket = wisp.createWispPacket(parsed);
-		this.clientMappings
-			.get(parsed.streamID)!
-			.packetCallBack(reconstructedPacket);
+		const mapping =
+			globalStreamID === undefined
+				? undefined
+				: this.clientMappings.get(globalStreamID);
+		if (!mapping) {
+			console.warn("[Anura Wisp] Ignoring packet for an unknown stream", {
+				sourceID,
+					remoteStreamID: parsed.streamID,
+					globalStreamID,
+					packetType: parsed.packetType,
+			});
+			return;
+		}
+
+		// The remote/global ID is only for routing inside WispBus. Each virtual
+		// client must receive replies using the stream ID it originally opened.
+		parsed.streamID = mapping.localStreamID;
+		mapping.packetCallBack(wisp.createWispPacket(parsed));
+
+		if (parsed.packetType === wisp.CLOSE) {
+			this.removeClientMapping(globalStreamID!, mapping);
+		}
+	}
+
+	removeClientMapping(globalStreamID: number, mapping: WispClientMapping) {
+		this.clientMappings.delete(globalStreamID);
+		this.virtualServerMapping
+			.get(mapping.virtualServerID)
+			?.mappings.delete(mapping.localStreamID);
+		if (mapping.sourceID === "upstream") {
+			this.upstreamClients.delete(mapping.remoteId);
+		} else {
+			this.serverMappings.get(mapping.sourceID)?.clients.delete(mapping.remoteId);
+		}
 	}
 
 	handleOutgoingPacket(
@@ -133,9 +165,13 @@ class WispBus {
 			let handleByUpstream = true;
 			let assignedHandler;
 			let assignedRemoteStreamId;
+			let assignedSourceID = "upstream";
+			const globalStreamID = this.lastGlobalID++;
+
 			for (const [id, serverMapping] of this.serverMappings.entries()) {
 				if (serverMapping.regex.test(parsed.hostname!)) {
 					handleByUpstream = false;
+					assignedSourceID = id;
 					assignedHandler =
 						typeof serverMapping.handler === "function"
 							? serverMapping.handler(parsed)
@@ -155,7 +191,7 @@ class WispBus {
 							? //@ts-expect-error test
 								assignedHandler.getNextStreamId()
 							: serverMapping.lastId;
-					serverMapping.clients.set(assignedRemoteStreamId, this.lastGlobalID);
+					serverMapping.clients.set(assignedRemoteStreamId, globalStreamID);
 					packetCallBack(
 						wisp.createWispPacket({
 							packetType: wisp.CONTINUE,
@@ -164,12 +200,14 @@ class WispBus {
 						}),
 					);
 					serverMapping.lastId++;
+					break;
 				}
 			}
+
 			if (handleByUpstream) {
 				assignedHandler = this.upstream;
 				assignedRemoteStreamId = this.lastUpstreamId;
-				this.upstreamClients.set(this.lastUpstreamId, this.lastGlobalID);
+				this.upstreamClients.set(this.lastUpstreamId, globalStreamID);
 				packetCallBack(
 					wisp.createWispPacket({
 						packetType: wisp.CONTINUE,
@@ -180,8 +218,11 @@ class WispBus {
 				this.lastUpstreamId++;
 			}
 
-			this.clientMappings.set(this.lastGlobalID, {
+			this.clientMappings.set(globalStreamID, {
 				remoteId: assignedRemoteStreamId!,
+				localStreamID: parsed.streamID,
+				virtualServerID,
+				sourceID: assignedSourceID,
 				handler: assignedHandler!,
 				packetCallBack,
 			});
@@ -197,17 +238,30 @@ class WispBus {
 
 			this.virtualServerMapping
 				.get(virtualServerID)
-				.mappings.set(parsed.streamID, this.lastGlobalID++); // return which ID we actually mapped
+				.mappings.set(parsed.streamID, globalStreamID);
 		}
 		if (parsed?.packetType == wisp.DATA || parsed?.packetType == wisp.CLOSE) {
-			const streamMetaData = this.clientMappings.get(
-				this.virtualServerMapping
-					.get(virtualServerID)
-					.mappings.get(parsed.streamID),
-			);
-			const assignedHandler = streamMetaData!.handler;
-			parsed.streamID = streamMetaData!.remoteId; // modify the stream ID and then send it off
-			assignedHandler.send(wisp.createWispPacket(parsed));
+			const clientMapping = this.virtualServerMapping
+				.get(virtualServerID)
+				?.mappings.get(parsed.streamID);
+			const streamMetaData =
+				clientMapping === undefined
+					? undefined
+					: this.clientMappings.get(clientMapping);
+			if (!streamMetaData) {
+				console.warn("[Anura Wisp] Ignoring data for an unknown client stream", {
+					virtualServerID,
+					localStreamID: parsed.streamID,
+					packetType: parsed.packetType,
+				});
+				return null;
+			}
+			const localStreamID = parsed.streamID;
+			parsed.streamID = streamMetaData.remoteId;
+			streamMetaData.handler.send(wisp.createWispPacket(parsed));
+			if (parsed.packetType === wisp.CLOSE) {
+				this.removeClientMapping(clientMapping, streamMetaData);
+			}
 			return null;
 		}
 		return undefined;
