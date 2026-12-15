@@ -194,7 +194,7 @@ class OobeView {
 					</label>
 					<div class="sub">
 						<span class="material-symbols-outlined">info</span>
-						&nbsp;Run Linux applications in AnuraOS using the built-in x86 virtual machine.
+						&nbsp;Linux Emulation is being prepared for this build and will activate when its virtual machine image is published.
 					</div>
 					<br></br>
 					<label class="matter-checkbox">
@@ -224,7 +224,9 @@ class OobeView {
 							<button
 								on:click={async () => {
 									anura.settings.set("x86-disabled", !this.state.v86Enabled);
-									await anura.settings.set("x86-image-migration-v1", true);
+									if (anura.config.x86?.alpine?.available === true) {
+										await anura.settings.set("x86-image-migration-v1", true);
+									}
 									anura.settings.set("use-sw-cache", this.state.offlineEnabled);
 									anura.settings.set("applist", [
 										...anura.settings.get("applist"),
