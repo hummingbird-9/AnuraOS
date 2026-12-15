@@ -1,25 +1,21 @@
 class Fflate extends Lib {
-	icon = "/assets/icons/generic.svg";
+	icon = "/AnuraOS/assets/icons/generic.svg";
 	package = "npm:fflate";
 	name = "fflate";
-
-	src = "/libs/fflate/browser.js";
-
 	versions: { [key: string]: any } = {};
 	latestVersion = "0.0.0";
-
 	async getImport(version?: string): Promise<any> {
 		if (this.latestVersion === "0.0.0") {
-			this.latestVersion = await (await fetch("/libs/fflate/version")).json();
-			this.versions[this.latestVersion] = await import(this.src);
+			const appBase = new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+			const versionURL = new URL("libs/fflate/version", appBase);
+			const moduleURL = new URL("libs/fflate/browser.js", appBase);
+			const response = await fetch(versionURL);
+			if (!response.ok) throw new Error(`Unable to load fflate version metadata (HTTP ${response.status})`);
+			this.latestVersion = await response.json();
+			this.versions[this.latestVersion] = await import(moduleURL.href);
 		}
-		if (!version) {
-			version = this.latestVersion;
-		}
-
-		if (!this.versions[version]) {
-			throw new Error("Version not found");
-		}
+		if (!version) version = this.latestVersion;
+		if (!this.versions[version]) throw new Error("Version not found");
 		return this.versions[version];
 	}
 }
