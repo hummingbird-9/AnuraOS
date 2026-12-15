@@ -1,9 +1,13 @@
 /* global workbox, bootStrapFSReady, idbKeyval, cacheenabled, opfs, filerfs, opfssh, filersh, serveFile, corsheaders */
 
 workbox.routing.registerRoute(
-	/^(?!.*(\/config.json|\/MILESTONE|\/COMMIT|\/x86images\/))/,
+	// Only intercept requests belonging to this AnuraOS origin. Returning false
+	// from a route handler is not a valid FetchEvent response and breaks
+	// cross-origin requests such as website images and favicons.
+	({ url }) =>
+		url.origin === self.location.origin &&
+		!/(\/config\.json|\/MILESTONE|\/COMMIT|\/x86images\/)/.test(url.pathname),
 	async (event) => {
-		if (new URL(event.url).origin !== self.location.origin) return false;
 		const scopePath = new URL(self.registration.scope).pathname;
 		let requestPath = event.url.pathname.startsWith(scopePath)
 			? `/${event.url.pathname.slice(scopePath.length)}`
@@ -56,45 +60,44 @@ workbox.routing.registerRoute(
 		} else {
 			try {
 				const fetchResponse = await fetch(event.request);
-				// Promise so that we can return the response before we cache it, for faster response times
-				return new Promise(async (resolve) => {
-					const corsResponse = new Response(
-						await fetchResponse.clone().arrayBuffer(),
-						{
-							headers: {
-								...Object.fromEntries(fetchResponse.headers.entries()),
-								...corsheaders,
-							},
-						},
-					);
+				const buffer = await fetchResponse.arrayBuffer();
+				const responseBody = [204, 205, 304].includes(fetchResponse.status)
+					? null
+					: buffer;
+				const corsResponse = new Response(responseBody, {
+					status: fetchResponse.status,
+					statusText: fetchResponse.statusText,
+					headers: {
+						...Object.fromEntries(fetchResponse.headers.entries()),
+						...corsheaders,
+					},
+				});
 
-					resolve(corsResponse);
-
-					if (fetchResponse.ok) {
-						const buffer = await fetchResponse.clone().arrayBuffer();
+				if (fetchResponse.ok) {
+					// Cache in the background without risking an invalid FetchEvent response.
+					const cacheWrite = (async () => {
 						await sh.promises.mkdirp(
 							`${basepath}${path.replace(/[^/]*$/g, "")}`,
 						);
-						// Explicitly use Filer's fs here, as
-						// Buffers lose their inheritance when passed
-						// to anura's fs, causing them to be treated as
-						// strings
+						// Use Filer's fs because Buffer inheritance is lost through Anura's wrapper.
 						await fs.promises.writeFile(
 							`${basepath}${path}`,
 							Buffer.from(buffer),
 						);
-					}
-				}).catch((e) => {
-					console.error("I hate this bug: ", e);
-				});
+					})().catch((error) => {
+						console.warn("Unable to cache fetched response:", error);
+					});
+					event.event.waitUntil(cacheWrite);
+				}
+				return corsResponse;
 			} catch (e) {
 				return new Response(
 					JSON.stringify({
-						error: e.message,
-						status: 500,
+						error: e instanceof Error ? e.message : String(e),
+						status: 502,
 					}),
 					{
-						status: 500,
+						status: 502,
 						headers: {
 							"Content-Type": "application/json",
 							...corsheaders,
