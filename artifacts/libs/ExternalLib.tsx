@@ -1,3 +1,21 @@
+function externalLibDeploymentBase(): URL {
+	return new URL("./", navigator.serviceWorker.controller?.scriptURL ?? document.baseURI);
+}
+function externalLibURL(path: string, base?: URL): URL {
+	const value = String(path);
+	if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(value) || /^(?:data|blob):/i.test(value)) return new URL(value);
+	const root = externalLibDeploymentBase();
+	if (value.startsWith(root.pathname)) return new URL(value, location.origin);
+	if (value.startsWith("/")) return new URL(value.replace(/^\/+/, ""), root);
+	return new URL(value, base ?? root);
+}
+function externalLibDirectory(source: string): URL {
+	const url = externalLibURL(source);
+	url.pathname = url.pathname.replace(/\/+$/, "") + "/";
+	url.search = ""; url.hash = "";
+	return url;
+}
+
 interface LibManifest {
 	name: string;
 	icon: string;
@@ -23,38 +41,34 @@ class ExternalLib extends Lib {
 	// before the dependency is installed
 	installedLibs: string[] = [];
 
+	installPromise: Promise<void> = Promise.resolve();
+	installError: unknown = null;
+
 	constructor(manifest: LibManifest, source: string) {
 		super();
-		const sourceURL = new URL(
-			source.endsWith("/") ? source : `${source}/`,
-			document.baseURI,
-		);
+		const sourceURL = externalLibDirectory(source);
 		this.manifest = manifest;
 		this.name = manifest.name;
-		this.icon = new URL(manifest.icon.replace(/^\/+/, ""), sourceURL).href;
+		this.icon = externalLibURL(manifest.icon, sourceURL).href;
 		this.source = sourceURL.href;
 		this.package = manifest.package;
 		this.latestVersion = manifest.currentVersion;
-
 		Object.keys(manifest.versions).forEach((version) => {
-			this.versions[version] = new URL(
-				manifest.versions[version],
-				sourceURL,
-			).href;
+			this.versions[version] = externalLibURL(manifest.versions[version], sourceURL).href;
 		});
-
 		if (manifest.installHook) {
-			const installHookURL = new URL(manifest.installHook, sourceURL).href;
-			void import(installHookURL)
-				.then((module) => {
-					module.default(anura, this);
-				})
+			const installHookURL = externalLibURL(manifest.installHook, sourceURL).href;
+			this.installPromise = import(installHookURL)
+				.then((module) => module.default(anura, this))
 				.catch((error) => {
+					this.installError = error;
 					console.error(`Failed to load install hook for ${this.name}:`, error);
 				});
 		}
 	}
 	async getImport(version?: string): Promise<any> {
+		await this.installPromise;
+		if (this.installError) throw this.installError;
 		if (!version) {
 			version = this.latestVersion;
 		}
