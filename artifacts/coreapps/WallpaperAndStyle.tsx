@@ -6,7 +6,7 @@ type WallpaperObject = {
 class WallpaperAndStyle extends App {
 	name = "Wallpaper & Style";
 	package = "anura.wallpaper";
-	icon = "/assets/icons/wallpaper.png";
+	icon = "/AnuraOS/assets/icons/wallpaper.png";
 
 	libfilepicker?: {
 		selectFile: (options?: object) => Promise<string | string[]>;
@@ -530,7 +530,7 @@ class WallpaperAndStyle extends App {
 									<option
 										value="contain"
 										selected={
-											anura.settings.get("wallpaper-fit") === "contained"
+											anura.settings.get("wallpaper-fit") === "contain"
 										}
 									>
 										Contain
@@ -712,12 +712,14 @@ class WallpaperAndStyle extends App {
 	}
 
 	setWallpaper(url: string) {
-		window.document.documentElement.style.backgroundColor = anura.settings.get(
-			"wallpaper-contain-color",
-		); // this might not be ideal but it works
-		window.document.body.style.background = `url("${url}") no-repeat center center fixed`;
+		// Older saved settings may contain root-relative paths from a non-subpath
+		// deployment. Resolve them against this GitHub Pages project before use.
+		const resolvedURL = this.resolveWallpaperURL(url);
+		window.document.documentElement.style.backgroundColor =
+			anura.settings.get("wallpaper-contain-color");
+		window.document.body.style.background = `url("${resolvedURL}") no-repeat center center fixed`;
 		window.document.body.style.backgroundSize =
-			anura.settings.get("wallpaper-fit");
+			anura.settings.get("wallpaper-fit") || "cover";
 	}
 
 	async importTheme() {
