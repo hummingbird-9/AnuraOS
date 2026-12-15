@@ -8,13 +8,67 @@ class WallpaperAndStyle extends App {
 	package = "anura.wallpaper";
 	icon = "/assets/icons/wallpaper.png";
 
-	libfilepicker: {
+	libfilepicker?: {
 		selectFile: (options?: object) => Promise<string | string[]>;
 		selectFolder: (options?: object) => Promise<string | string[]>;
 	};
 
+	resolveWallpaperURL(path: string): string {
+		if (/^(https?:|data:|blob:)/i.test(path)) return path;
+		const appBase = new URL(
+			"./",
+			navigator.serviceWorker.controller?.scriptURL ?? document.baseURI,
+		);
+		if (path.startsWith(appBase.pathname)) {
+			return new URL(path, location.origin).href;
+		}
+		return new URL(path.replace(/^\\/+/, ""), appBase).href;
+	}
+
+	async getFilePicker() {
+		if (!this.libfilepicker) {
+			this.libfilepicker = await anura.import("anura.filepicker");
+		}
+		return this.libfilepicker;
+	}
+
+	async selectCustomWallpaper() {
+		try {
+			const picker = await this.getFilePicker();
+			const filename = await picker.selectFile({
+				regex: "(png|jpe?g|gif|bmp|webp|tiff|svg|ico)",
+				app: this,
+			});
+			if (typeof filename !== "string" || !filename) return;
+			const wallpaperName = filename.split("/").pop() || "Custom wallpaper";
+			this.setNewWallpaper({
+				name: wallpaperName,
+				url: this.resolveWallpaperURL("/fs" + filename),
+			});
+		} catch (error) {
+			if (String(error) !== "User cancelled") {
+				console.error("[Wallpaper & Style] Could not open the file picker:", error);
+				anura.notifications.add({
+					title: "Wallpaper & Style",
+					description: "The file picker could not be opened. The wallpaper gallery is still available.",
+					timeout: 5000,
+				});
+			}
+		}
+	}
+
 	wallpaperList = async () => {
-		return await this.loadWallpaperManifest();
+		try {
+			return await this.loadWallpaperManifest();
+		} catch (error) {
+			console.error("[Wallpaper & Style] Could not load bundled wallpapers:", error);
+			anura.notifications.add({
+				title: "Wallpaper & Style",
+				description: "The wallpaper list could not be loaded. You can still edit colors or choose a custom wallpaper.",
+				timeout: 6000,
+			});
+			return { wallpapers: [] };
+		}
 	};
 
 	state = $state({
@@ -520,19 +574,7 @@ class WallpaperAndStyle extends App {
 								>
 									<div
 										on:click={() => {
-											this.libfilepicker
-												.selectFile({
-													regex: "(png|jpe?g|gif|bmp|webp|tiff|svg|ico)",
-													app: this,
-												})
-												.then((filename: any) => {
-													if (filename === undefined) return;
-													const wallpaperName = filename.split("/").pop();
-													const wallpaperURL = "/fs" + filename;
-													this.setNewWallpaper({
-														name: wallpaperName,
-														url: wallpaperURL,
-													});
+											this.selectCustomWallpaper();
 												});
 										}}
 										id="custom-wallpaper-btn"
@@ -618,15 +660,28 @@ class WallpaperAndStyle extends App {
 		}
 		return {
 			name: currWallpaperName,
-			url: currWallpaper,
+			url: this.resolveWallpaperURL(currWallpaper),
 		};
 	}
-
 	async loadWallpaperManifest() {
-		const wallpaperManifest = await fetch(
+		const manifestURL = this.resolveWallpaperURL(
 			"/assets/wallpaper/bundled_wallpapers/manifest.json",
 		);
-		return JSON.parse(await wallpaperManifest.text());
+		const response = await fetch(manifestURL);
+		if (!response.ok) {
+			throw new Error("HTTP " + response.status + " loading " + manifestURL);
+		}
+		const manifest = await response.json();
+		if (!manifest || !Array.isArray(manifest.wallpapers)) {
+			throw new Error("Wallpaper manifest does not contain a wallpapers list.");
+		}
+		return {
+			...manifest,
+			wallpapers: manifest.wallpapers.map((wallpaper: WallpaperObject) => ({
+				...wallpaper,
+				url: this.resolveWallpaperURL(wallpaper.url),
+			})),
+		};
 	}
 
 	updateCurrentWallpaperElements() {
@@ -666,23 +721,23 @@ class WallpaperAndStyle extends App {
 	}
 
 	async importTheme() {
-		// Here be dragons
-		this.libfilepicker
-			.selectFile({ regex: "(json|txt)", app: this })
-			.then(async (file: any) => {
-				try {
-					const data = await anura.fs.promises.readFile(file);
-					Object.assign(anura.ui.theme.state, JSON.parse(data as any));
-					anura.ui.theme.apply();
-					await anura.settings.set("theme", anura.ui.theme.state);
-				} catch (e) {
-					anura.notifications.add({
-						title: "Theme editor",
-						description: `Theme could not be loaded: ${e}`,
-						timeout: 5000,
-					});
-				}
-			});
+		try {
+			const picker = await this.getFilePicker();
+			const file = await picker.selectFile({ regex: "(json|txt)", app: this });
+			if (typeof file !== "string" || !file) return;
+			const data = await anura.fs.promises.readFile(file);
+			Object.assign(anura.ui.theme.state, JSON.parse(data as any));
+			anura.ui.theme.apply();
+			await anura.settings.set("theme", anura.ui.theme.state);
+		} catch (error) {
+			if (String(error) !== "User cancelled") {
+				anura.notifications.add({
+					title: "Theme editor",
+					description: `Theme could not be loaded: ${error}`,
+					timeout: 5000,
+				});
+			}
+		}
 	}
 
 	exportTheme(theme: string) {
@@ -701,18 +756,21 @@ class WallpaperAndStyle extends App {
 
 	async open(): Promise<WMWindow | undefined> {
 		const win = anura.wm.create(this, {
-			title: "",
+			title: "Wallpaper & Style",
 			width: "910px",
 			height: `${(720 * window.innerHeight) / 1080}px`,
 		});
-
-		if (this.libfilepicker === undefined) {
-			// Lazy load the filepicker library.
-			this.libfilepicker = await anura.import("anura.filepicker");
+		try {
+			win.content.appendChild(await this.page());
+		} catch (error) {
+			console.error("[Wallpaper & Style] Failed to render app:", error);
+			const message = document.createElement("div");
+			message.style.cssText = "padding:24px;color:var(--theme-fg);font:14px/1.5 sans-serif;";
+			message.textContent = "Wallpaper & Style could not load its wallpaper list. Check the console for details.";
+			win.content.appendChild(message);
 		}
-
-		win.content.appendChild(await this.page());
-
 		return win;
+	}
+
 	}
 }
