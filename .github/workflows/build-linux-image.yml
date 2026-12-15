@@ -71,3 +71,40 @@ jobs:
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enable Linux Emulation for the static site
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const path = "config.json";
+            const { data: file } = await github.rest.repos.getContent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path,
+              ref: "main"
+            });
+            if (Array.isArray(file) || !file.content) {
+              throw new Error("Could not read config.json");
+            }
+            const config = JSON.parse(Buffer.from(file.content, "base64").toString("utf8"));
+            const base = `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/anura-linux-v1/`;
+            config.x86 = config.x86 || {};
+            config.x86.alpine = {
+              ...(config.x86.alpine || {}),
+              bzimage: base + "vmlinuz-virt",
+              initrd: base + "initramfs-virt",
+              rootfs: Array.from({ length: 21 }, (_, i) =>
+                base + "a" + String.fromCharCode(97 + i)
+              ),
+              available: true
+            };
+            await github.rest.repos.createOrUpdateFileContents({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path,
+              message: "Enable Linux Emulation after publishing Alpine image",
+              content: Buffer.from(JSON.stringify(config, null, 2) + "\\n").toString("base64"),
+              sha: file.sha,
+              branch: "main"
+            });
+            core.info("Linux Emulation enabled in config.json.");
