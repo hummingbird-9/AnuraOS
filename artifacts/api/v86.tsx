@@ -255,7 +255,11 @@ class V86Backend {
 		</div>
 	);
 
-	constructor(virt_hda: FakeFile) {
+	constructor(
+		virt_hda: FakeFile,
+		bzimageBuffer: ArrayBuffer,
+		initrdBuffer: ArrayBuffer,
+	) {
 		console.log(virt_hda);
 		this.virt_hda = virt_hda;
 
@@ -277,11 +281,10 @@ class V86Backend {
 			vga_memory_size: 8 * 1024 * 1024,
 			screen_container: this.screen_container,
 			initrd: {
-				url: appAsset("fs/boot/initrd.img"),
+				buffer: initrdBuffer,
 			},
 			bzimage: {
-				url: appAsset("fs/boot/bzimage"),
-				async: false,
+				buffer: bzimageBuffer,
 			},
 
 			hda: {
